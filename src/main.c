@@ -28,10 +28,13 @@ static void menu(const char farmer_name[]) {
 // Запускает игру и связывает меню с функциями отдельных модулей.
 int main(void) {
     const int permissible_numbers[MENU_ITEMS_COUNT] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
-    int inventory[INVENTORY_SIZE] = {0, 1, 3, 5, 5, 0, 2, 9, 1, 0};
+    Player farmer = {0}; // Создаёт структуру фермера и обнуляет её поля перед настройкой.
+    const int initial_inventory[INVENTORY_SIZE] = {0, 1, 3, 5, 5, 0, 2, 9, 1, 0}; // Сохраняет прежнее начальное содержимое слотов.
     int current_day = START_DAY;
     int current_hour = START_HOUR;
     int choice;
+
+    backpack_init(&farmer.backpack, initial_inventory); // Переносит начальные предметы в рюкзак и считает их вес.
 
     // Инициализирует локаль и генератор случайных чисел один раз при запуске.
     srand((unsigned int)time(NULL));
@@ -46,13 +49,12 @@ int main(void) {
                ITEMS_FILE, loaded, MAX_ITEMS);
     }
 
-    char farmer_name[MAX_FARMER_NAME_LEN * MAX_BYTES_PER_CHAR + 1];
-    read_line("Как зовут вашего фермера? ", farmer_name, sizeof(farmer_name), MAX_FARMER_NAME_LEN);
-    printf("Добро пожаловать на ферму, %s!\n", farmer_name);
+    read_line("Как зовут вашего фермера? ", farmer.name, sizeof(farmer.name), MAX_FARMER_NAME_LEN); // Сохраняет введённое имя в поле структуры игрока.
+    printf("Добро пожаловать на ферму, %s!\n", farmer.name); // Приветствует фермера по имени из структуры.
 
     // Повторяет меню, пока пользователь не выберет выход.
     do {
-        menu(farmer_name);
+        menu(farmer.name); // Показывает меню с именем, хранящимся в структуре игрока.
         choice = number_input("Выберите пункт меню: ", permissible_numbers, MENU_ITEMS_COUNT);
         switch (choice) {
             case 1:
@@ -62,25 +64,25 @@ int main(void) {
                 menu_work_through(&current_day, &current_hour);
                 break;
             case 3:
-                show_inventory(inventory, item_names);
+                show_inventory(&farmer.backpack, item_names); // Показывает рюкзак и его вес.
                 break;
             case 4:
-                menu_put_item(inventory);
+                menu_put_item(&farmer.backpack); // Передаёт рюкзак модулю для размещения предмета.
                 break;
             case 5:
-                menu_remove_item(inventory);
+                menu_remove_item(&farmer.backpack); // Передаёт рюкзак модулю для удаления предмета.
                 break;
             case 6:
-                menu_find_neighbors(inventory);
+                menu_find_neighbors(&farmer.backpack); // Проверяет соседство предметов в рюкзаке.
                 break;
             case 7:
-                menu_search_item(inventory, item_names);
+                menu_search_item(&farmer.backpack, item_names); // Ищет предмет в рюкзаке по названию.
                 break;
             case 8:
-                menu_write_diary(farmer_name, current_day, current_hour, inventory, item_names);
+                menu_write_diary(farmer.name, current_day, current_hour, &farmer.backpack, item_names); // Записывает имя, время и состояние рюкзака в дневник.
                 break;
             case 9:
-                menu_bulletin_board(inventory, item_names, current_day);
+                menu_bulletin_board(&farmer.backpack, item_names, current_day); // Проверяет заказы по предметам в рюкзаке.
                 break;
             case 10:
                 menu_adventure();

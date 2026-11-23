@@ -1,179 +1,271 @@
-#include "backpack.h"
+#include "backpack.h" // Подключает объявление рюкзака и прототипы его функций.
 
-#include <stdio.h>
-#include <string.h>
+#include <stdio.h> // Подключает функции печати и работы с файлами.
+#include <string.h> // Подключает сравнение строк для поиска предметов.
 
-// Печатает все слоты, преобразуя ID предмета в его название.
-void show_inventory(const int inventory[], const char item_names[][MAX_NAME_LEN]) {
-    for (int i = 0; i < INVENTORY_SIZE; i++) {
-        printf("Слот %d: [%d] - %s\n", i, inventory[i], item_names[inventory[i]]);
-    }
-}
+// Задаёт вес каждого предмета по его ID из каталога items.txt.
+static const double ITEM_WEIGHTS[MAX_ITEMS] = { // Индекс массива совпадает с ID предмета.
+    0.0, // ID 0: пустой слот не добавляет вес.
+    3.0, // ID 1: дерево весит 3 условные единицы.
+    5.0, // ID 2: камень весит 5 условных единиц.
+    1.0, // ID 3: палка весит 1 условную единицу.
+    2.0, // ID 4: грязь весит 2 условные единицы.
+    1.0, // ID 5: яйцо весит 1 условную единицу.
+    2.0, // ID 6: тухлое мясо весит 2 условные единицы.
+    1.0, // ID 7: бутылка весит 1 условную единицу.
+    1.0, // ID 8: кремень весит 1 условную единицу.
+    2.0  // ID 9: уголь весит 2 условные единицы.
+}; // Завершает таблицу весов предметов.
 
-// Заменяет содержимое выбранного слота указанным предметом.
-static void put_item(int inventory[], int slot, int item_id) {
-    inventory[slot] = item_id;
-}
+// Возвращает текстовое название состояния рюкзака для показа игроку.
+static const char *load_state_name(LoadState load_state) { // Переводит значение enum в строку.
+    switch (load_state) { // Выбирает подпись в зависимости от состояния веса.
+        case LOAD_LIGHT: return "Налегке"; // Возвращает подпись лёгкого рюкзака.
+        case LOAD_NORMAL: return "Норма"; // Возвращает подпись нормальной загрузки.
+        case LOAD_OVERLOADED: return "Перегруз"; // Возвращает подпись перегруженного рюкзака.
+        default: return "Неизвестно"; // Защищает вывод от некорректного значения перечисления.
+    } // Завершает выбор подписи.
+} // Завершает функцию преобразования состояния.
 
-// Запрашивает слот и ID предмета, проверяя допустимые диапазоны.
-void menu_put_item(int inventory[]) {
-    int slot = range_input("Введите индекс слота: ", 0, INVENTORY_SIZE - 1);
-    int item_id = range_input("Введите ID предмета: ", 0, MAX_ITEMS - 1);
-    put_item(inventory, slot, item_id);
-}
+// Пересчитывает общий вес по слотам и определяет состояние загрузки.
+void backpack_recalculate(Backpack *backpack) { // Обновляет производные поля структуры рюкзака.
+    if (backpack == NULL) return; // Не обращается к отсутствующему рюкзаку.
+    double total_weight = 0.0; // Начинает подсчёт с нулевого веса.
+    for (int slot = 0; slot < INVENTORY_SIZE; slot++) { // Перебирает все слоты рюкзака.
+        int item_id = backpack->slots[slot]; // Получает ID предмета в текущем слоте.
+        if (item_id >= 0 && item_id < MAX_ITEMS) { // Проверяет ID перед обращением к таблице весов.
+            total_weight += ITEM_WEIGHTS[item_id]; // Добавляет вес предмета к общей массе.
+        } // Завершает проверку ID предмета.
+    } // Завершает подсчёт веса по всем слотам.
+    backpack->current_weight = total_weight; // Сохраняет рассчитанный общий вес в структуре.
+    if (total_weight <= backpack->max_capacity * LIGHT_LOAD_PERCENT / PERCENT_SCALE) { // Проверяет процент заполнения для состояния «налегке».
+        backpack->load_state = LOAD_LIGHT; // Устанавливает состояние «налегке».
+    } else if (total_weight <= backpack->max_capacity) { // Проверяет, помещается ли вес в грузоподъёмность.
+        backpack->load_state = LOAD_NORMAL; // Устанавливает состояние «норма».
+    } else { // Обрабатывает вес, превышающий грузоподъёмность.
+        backpack->load_state = LOAD_OVERLOADED; // Устанавливает состояние «перегруз».
+    } // Завершает выбор состояния рюкзака.
+} // Завершает пересчёт веса и состояния.
 
-// Очищает выбранный слот, записывая ID пустого предмета.
-static void remove_item(int inventory[], int slot) {
-    inventory[slot] = EMPTY_ITEM_ID;
-}
+// Заполняет рюкзак начальными слотами и рассчитывает его начальный вес.
+void backpack_init(Backpack *backpack, const int initial_slots[INVENTORY_SIZE]) { // Настраивает новую структуру рюкзака.
+    if (backpack == NULL) return; // Не продолжает работу, если указатель не задан.
+    backpack->max_capacity = START_BACKPACK_CAPACITY; // Задаёт исходную грузоподъёмность.
+    for (int slot = 0; slot < INVENTORY_SIZE; slot++) { // Проходит по каждому слоту.
+        backpack->slots[slot] = initial_slots == NULL ? EMPTY_ITEM_ID : initial_slots[slot]; // Копирует стартовый ID или пустой слот.
+    } // Завершает копирование содержимого.
+    backpack_recalculate(backpack); // Считает общий вес и обновляет состояние загрузки.
+} // Завершает начальную настройку рюкзака.
 
-// Запрашивает слот для очистки и проверяет его номер.
-void menu_remove_item(int inventory[]) {
-    int slot = range_input("Введите индекс слота: ", 0, INVENTORY_SIZE - 1);
-    remove_item(inventory, slot);
-}
+// Печатает предметы, общий вес, вместимость и состояние рюкзака.
+void show_inventory(const Backpack *backpack, const char item_names[][MAX_NAME_LEN]) { // Показывает всё содержимое инвентаря.
+    if (backpack == NULL) { // Проверяет наличие рюкзака перед чтением его полей.
+        printf("Рюкзак не создан.\n"); // Сообщает, что показывать нечего.
+        return; // Завершает функцию при пустом указателе.
+    } // Завершает проверку указателя.
+    for (int slot = 0; slot < INVENTORY_SIZE; slot++) { // Перебирает все слоты рюкзака.
+        int item_id = backpack->slots[slot]; // Получает ID из текущего слота.
+        if (item_id >= 0 && item_id < MAX_ITEMS) { // Проверяет ID перед показом названия.
+            printf("Слот %d: [%d] — %s (вес %.1f)\n", slot, item_id, item_names[item_id], ITEM_WEIGHTS[item_id]); // Печатает предмет и его вес.
+        } else { // Обрабатывает повреждённый ID слота.
+            printf("Слот %d: некорректный ID предмета %d\n", slot, item_id); // Показывает ошибочное значение.
+        } // Завершает выбор формата для слота.
+    } // Завершает показ всех слотов.
+    printf("Общий вес: %.1f / %.1f\n", backpack->current_weight, backpack->max_capacity); // Показывает общий вес и предел.
+    printf("Состояние: %s\n", load_state_name(backpack->load_state)); // Показывает текущее состояние загрузки.
+} // Завершает вывод рюкзака.
 
-// Ищет предмет с заданным ID в соседнем слоте слева или справа.
-static int find_neighbor(const int inventory[], int slot, int item_id) {
-    if (slot > 0 && inventory[slot - 1] == item_id) return slot - 1;
-    if (slot < INVENTORY_SIZE - 1 && inventory[slot + 1] == item_id) return slot + 1;
-    return NO_SLOT;
-}
+// Заменяет предмет в слоте и после этого пересчитывает вес рюкзака.
+static void put_item(Backpack *backpack, int slot, int item_id) { // Обновляет содержимое одного слота.
+    backpack->slots[slot] = item_id; // Записывает новый ID предмета.
+    backpack_recalculate(backpack); // Пересчитывает вес и состояние после замены.
+} // Завершает размещение предмета.
 
-// Запрашивает два ID и сообщает, лежат ли предметы рядом.
-void menu_find_neighbors(const int inventory[]) {
-    int item1 = range_input("Введите ID первого предмета: ", 0, MAX_ITEMS - 1);
-    int item2 = range_input("Введите ID второго предмета: ", 0, MAX_ITEMS - 1);
-    bool found_first = false;
-    for (int i = 0; i < INVENTORY_SIZE; i++) {
-        if (inventory[i] == item1) {
-            found_first = true;
-            int neighbor = find_neighbor(inventory, i, item2);
-            if (neighbor != NO_SLOT) {
-                printf("Слот первого предмета: %d; слот второго предмета: %d\n", i, neighbor);
-            } else {
-                printf("Не лежат рядом\n");
-            }
-        }
-    }
-    if (!found_first) printf("Первого предмета нет в инвентаре\n");
-}
+// Запрашивает слот и предмет, затем обновляет содержимое и вес.
+void menu_put_item(Backpack *backpack) { // Обрабатывает пункт меню добавления предмета.
+    if (backpack == NULL) { // Проверяет, существует ли рюкзак.
+        printf("Рюкзак не создан.\n"); // Сообщает об отсутствии рюкзака.
+        return; // Возвращается в меню.
+    } // Завершает проверку указателя.
+    int slot = range_input("Введите индекс слота: ", 0, INVENTORY_SIZE - 1); // Запрашивает допустимый номер слота.
+    int item_id = range_input("Введите ID предмета: ", 0, MAX_ITEMS - 1); // Запрашивает допустимый ID предмета.
+    put_item(backpack, slot, item_id); // Кладёт предмет и пересчитывает вес.
+    printf("Вес рюкзака: %.1f / %.1f; состояние: %s\n", backpack->current_weight, backpack->max_capacity, load_state_name(backpack->load_state)); // Показывает обновлённую загрузку.
+} // Завершает обработку добавления предмета.
 
-// Ищет ID предмета по точному названию в каталоге.
-static int find_item_id(const char name[], const char item_names[][MAX_NAME_LEN]) {
-    for (int id = 0; id < MAX_ITEMS; id++) {
-        if (strcmp(name, item_names[id]) == 0) return id;
-    }
-    return ITEM_NOT_FOUND;
-}
+// Удаляет предмет из слота и пересчитывает вес рюкзака.
+static void remove_item(Backpack *backpack, int slot) { // Очищает выбранную ячейку.
+    backpack->slots[slot] = EMPTY_ITEM_ID; // Помещает в слот ID пустого предмета.
+    backpack_recalculate(backpack); // Пересчитывает вес и состояние после удаления.
+} // Завершает удаление предмета.
 
-// Записывает номера слотов, в которых находится указанный предмет.
-static int find_item_slots(const int inventory[], int item_id, int slots[]) {
-    int count = 0;
-    for (int i = 0; i < INVENTORY_SIZE; i++) {
-        if (inventory[i] == item_id) slots[count++] = i;
-    }
-    return count;
-}
+// Запрашивает слот для удаления и показывает новое состояние рюкзака.
+void menu_remove_item(Backpack *backpack) { // Обрабатывает пункт меню удаления предмета.
+    if (backpack == NULL) { // Проверяет наличие рюкзака.
+        printf("Рюкзак не создан.\n"); // Сообщает, что удалять предмет неоткуда.
+        return; // Возвращается в меню.
+    } // Завершает проверку указателя.
+    int slot = range_input("Введите индекс слота: ", 0, INVENTORY_SIZE - 1); // Запрашивает допустимый индекс.
+    remove_item(backpack, slot); // Очищает слот и обновляет вес.
+    printf("Вес рюкзака: %.1f / %.1f; состояние: %s\n", backpack->current_weight, backpack->max_capacity, load_state_name(backpack->load_state)); // Показывает обновлённую загрузку.
+} // Завершает обработку удаления предмета.
 
-// Запрашивает название предмета и выводит все его слоты.
-void menu_search_item(const int inventory[], const char item_names[][MAX_NAME_LEN]) {
-    char name[MAX_NAME_LEN];
-    read_line("Введите название предмета: ", name, sizeof(name), MAX_NAME_LEN - 1);
-    remove_newline(name);
-    int item_id = find_item_id(name, item_names);
-    if (item_id == ITEM_NOT_FOUND) {
-        printf("Предмета \"%s\" нет в каталоге\n", name);
-        return;
-    }
-    int slots[INVENTORY_SIZE];
-    int count = find_item_slots(inventory, item_id, slots);
-    if (count == 0) {
-        printf("Предмета \"%s\" (ID %d) нет в рюкзаке\n", name, item_id);
-    } else {
-        printf("Предмет \"%s\" (ID %d) лежит в слотах:", name, item_id);
-        for (int i = 0; i < count; i++) printf(" %d", slots[i]);
-        printf("\n");
-    }
-}
+// Возвращает номер соседнего слота с нужным ID либо NO_SLOT.
+static int find_neighbor(const Backpack *backpack, int slot, int item_id) { // Проверяет соседа слева и справа.
+    if (slot > 0 && backpack->slots[slot - 1] == item_id) return slot - 1; // Возвращает левый слот, если предмет там найден.
+    if (slot < INVENTORY_SIZE - 1 && backpack->slots[slot + 1] == item_id) return slot + 1; // Возвращает правый слот, если предмет там найден.
+    return NO_SLOT; // Сообщает, что подходящего соседа нет.
+} // Завершает поиск соседнего слота.
 
-// Дописывает в дневник имя фермера, время и содержимое инвентаря.
-static bool write_diary(const char filename[], const char farmer_name[], int day, int hour,
-                        const int inventory[], const char item_names[][MAX_NAME_LEN]) {
-    FILE *file = fopen(filename, "a");
-    if (file == NULL) return false;
-    fprintf(file, "===== Запись в дневнике =====\n");
-    fprintf(file, "Фермер: %s\n", farmer_name);
-    fprintf(file, "День %d, %02d:00\n", day, hour);
-    fprintf(file, "Инвентарь:\n");
-    for (int i = 0; i < INVENTORY_SIZE; i++) {
-        fprintf(file, "  Слот %d: %s\n", i, item_names[inventory[i]]);
-    }
-    fprintf(file, "\n");
-    fclose(file);
-    return true;
-}
+// Запрашивает ID двух предметов и проверяет их соседство в рюкзаке.
+void menu_find_neighbors(const Backpack *backpack) { // Обрабатывает пункт меню проверки соседних ячеек.
+    if (backpack == NULL) { // Проверяет наличие рюкзака.
+        printf("Рюкзак не создан.\n"); // Сообщает об отсутствии данных для поиска.
+        return; // Возвращается в меню.
+    } // Завершает проверку указателя.
+    int item1 = range_input("Введите ID первого предмета: ", 0, MAX_ITEMS - 1); // Запрашивает ID первого предмета.
+    int item2 = range_input("Введите ID второго предмета: ", 0, MAX_ITEMS - 1); // Запрашивает ID второго предмета.
+    bool found_first = false; // Запоминает, встречался ли первый предмет.
+    for (int slot = 0; slot < INVENTORY_SIZE; slot++) { // Проверяет каждый слот.
+        if (backpack->slots[slot] == item1) { // Находит слот с первым предметом.
+            found_first = true; // Отмечает, что первый предмет есть в рюкзаке.
+            int neighbor = find_neighbor(backpack, slot, item2); // Проверяет соседние слоты.
+            if (neighbor != NO_SLOT) { // Проверяет, найден ли второй предмет рядом.
+                printf("Слот первого предмета: %d; слот второго предмета: %d\n", slot, neighbor); // Выводит номера соседних слотов.
+            } else { // Обрабатывает отсутствие второго предмета рядом.
+                printf("Не лежат рядом\n"); // Сообщает результат проверки соседства.
+            } // Завершает вывод результата для текущего слота.
+        } // Завершает проверку текущего слота на первый предмет.
+    } // Завершает перебор слотов.
+    if (!found_first) printf("Первого предмета нет в инвентаре\n"); // Сообщает, если первый ID не найден.
+} // Завершает проверку соседних ячеек.
 
-// Вызывает сохранение дневника и сообщает об успехе или ошибке.
-void menu_write_diary(const char farmer_name[], int day, int hour,
-                      const int inventory[], const char item_names[][MAX_NAME_LEN]) {
-    if (write_diary(DIARY_FILE, farmer_name, day, hour, inventory, item_names)) {
-        printf("Запись добавлена в %s\n", DIARY_FILE);
-    } else {
-        printf("Ошибка: не удалось открыть %s для записи\n", DIARY_FILE);
-    }
-}
+// Ищет ID предмета по точному названию из каталога.
+static int find_item_id(const char name[], const char item_names[][MAX_NAME_LEN]) { // Возвращает ID найденного предмета.
+    for (int id = 0; id < MAX_ITEMS; id++) { // Перебирает ID каталога.
+        if (strcmp(name, item_names[id]) == 0) return id; // Возвращает ID при совпадении названий.
+    } // Завершает перебор каталога.
+    return ITEM_NOT_FOUND; // Возвращает специальный код, если название неизвестно.
+} // Завершает поиск по каталогу.
+
+// Записывает номера всех слотов, содержащих заданный ID предмета.
+static int find_item_slots(const Backpack *backpack, int item_id, int slots[]) { // Возвращает количество найденных слотов.
+    int count = 0; // Начинает подсчёт найденных слотов.
+    for (int slot = 0; slot < INVENTORY_SIZE; slot++) { // Перебирает все слоты рюкзака.
+        if (backpack->slots[slot] == item_id) slots[count++] = slot; // Сохраняет номер слота при совпадении ID.
+    } // Завершает поиск по слотам.
+    return count; // Возвращает число найденных совпадений.
+} // Завершает сбор номеров слотов.
+
+// Ищет предмет по названию и выводит номера слотов, где он лежит.
+void menu_search_item(const Backpack *backpack, const char item_names[][MAX_NAME_LEN]) { // Обрабатывает поиск предмета по названию.
+    if (backpack == NULL) { // Проверяет наличие рюкзака.
+        printf("Рюкзак не создан.\n"); // Сообщает, что искать не в чем.
+        return; // Возвращается в меню.
+    } // Завершает проверку указателя.
+    char name[MAX_NAME_LEN]; // Выделяет буфер для введённого названия.
+    read_line("Введите название предмета: ", name, sizeof(name), MAX_NAME_LEN - 1); // Считывает непустое название.
+    remove_newline(name); // Убирает лишние пробелы и переводы строк справа.
+    int item_id = find_item_id(name, item_names); // Находит ID введённого названия.
+    if (item_id == ITEM_NOT_FOUND) { // Проверяет, существует ли название в каталоге.
+        printf("Предмет \"%s\" нет в каталоге\n", name); // Сообщает, что такого предмета нет.
+        return; // Завершает поиск неизвестного названия.
+    } // Завершает проверку результата поиска.
+    int slots[INVENTORY_SIZE]; // Создаёт массив для номеров найденных слотов.
+    int count = find_item_slots(backpack, item_id, slots); // Собирает слоты с этим предметом.
+    if (count == 0) { // Проверяет, есть ли предмет в рюкзаке.
+        printf("Предмет \"%s\" (ID %d) нет в рюкзаке\n", name, item_id); // Сообщает, что найден только каталоговый ID.
+    } else { // Обрабатывает наличие предмета в одном или нескольких слотах.
+        printf("Предмет \"%s\" (ID %d) лежит в слотах:", name, item_id); // Печатает название и ID.
+        for (int i = 0; i < count; i++) printf(" %d", slots[i]); // Выводит каждый номер слота.
+        printf("\n"); // Переходит на новую строку после списка.
+    } // Завершает вывод результата поиска.
+} // Завершает поиск предмета по названию.
+
+// Дописывает в дневник имя фермера, время и содержимое рюкзака.
+static bool write_diary(const char filename[], const char farmer_name[], int day, int hour, const Backpack *backpack, const char item_names[][MAX_NAME_LEN]) { // Сохраняет снимок состояния игры.
+    FILE *file = fopen(filename, "a"); // Открывает дневник для добавления новой записи.
+    if (file == NULL) return false; // Возвращает ошибку, если файл открыть не удалось.
+    fprintf(file, "===== Запись в дневнике =====\n"); // Начинает отдельный блок дневника.
+    fprintf(file, "Фермер: %s\n", farmer_name); // Записывает имя фермера.
+    fprintf(file, "День %d, %02d:00\n", day, hour); // Записывает игровой день и час.
+    fprintf(file, "Инвентарь:\n"); // Добавляет заголовок списка предметов.
+    for (int slot = 0; slot < INVENTORY_SIZE; slot++) { // Перебирает все слоты рюкзака.
+        int item_id = backpack->slots[slot]; // Получает ID предмета в текущем слоте.
+        fprintf(file, "  Слот %d: %s\n", slot, item_names[item_id]); // Записывает название предмета в дневник.
+    } // Завершает запись всех слотов.
+    fprintf(file, "Вес рюкзака: %.1f / %.1f (%s)\n\n", backpack->current_weight, backpack->max_capacity, load_state_name(backpack->load_state)); // Записывает массу и состояние загрузки.
+    fclose(file); // Закрывает файл, чтобы завершить запись.
+    return true; // Сообщает, что запись прошла успешно.
+} // Завершает сохранение дневниковой записи.
+
+// Вызывает запись дневника и сообщает пользователю результат.
+void menu_write_diary(const char farmer_name[], int day, int hour, const Backpack *backpack, const char item_names[][MAX_NAME_LEN]) { // Обрабатывает пункт меню дневника.
+    if (backpack == NULL) { // Проверяет наличие рюкзака перед сохранением.
+        printf("Рюкзак не создан.\n"); // Сообщает, что дневник не может записать инвентарь.
+        return; // Возвращается в меню.
+    } // Завершает проверку указателя.
+    if (write_diary(DIARY_FILE, farmer_name, day, hour, backpack, item_names)) { // Пытается записать данные в файл.
+        printf("Запись добавлена в %s\n", DIARY_FILE); // Подтверждает успешную запись.
+    } else { // Обрабатывает невозможность открыть файл.
+        printf("Ошибка: не удалось открыть %s для записи\n", DIARY_FILE); // Сообщает об ошибке записи.
+    } // Завершает вывод результата.
+} // Завершает обработку дневника.
 
 // Читает заказы, показывает доступные и записывает их статусы в файл.
-void menu_bulletin_board(const int inventory[], const char item_names[][MAX_NAME_LEN], int current_day) {
-    FILE *input = fopen(INPUT_FILE, "r");
-    if (input == NULL) {
-        printf("Ошибка: файл %s не найден в папке с программой\n", INPUT_FILE);
-        return;
-    }
-    FILE *output = fopen(OUTPUT_FILE, "w");
-    if (output == NULL) {
-        printf("Ошибка: не удалось открыть %s для записи\n", OUTPUT_FILE);
-        fclose(input);
-        return;
-    }
+void menu_bulletin_board(const Backpack *backpack, const char item_names[][MAX_NAME_LEN], int current_day) { // Обрабатывает доску объявлений.
+    if (backpack == NULL) { // Проверяет наличие рюкзака для поиска нужных предметов.
+        printf("Рюкзак не создан.\n"); // Сообщает, что проверить наличие предметов нельзя.
+        return; // Возвращается в меню.
+    } // Завершает проверку указателя.
+    FILE *input = fopen(INPUT_FILE, "r"); // Открывает файл заказов для чтения.
+    if (input == NULL) { // Проверяет успешное открытие файла.
+        printf("Ошибка: файл %s не найден в папке с программой\n", INPUT_FILE); // Сообщает об отсутствующем файле.
+        return; // Возвращается в меню.
+    } // Завершает проверку входного файла.
+    FILE *output = fopen(OUTPUT_FILE, "w"); // Открывает файл результата для перезаписи.
+    if (output == NULL) { // Проверяет успешное создание файла результата.
+        printf("Ошибка: не удалось открыть %s для записи\n", OUTPUT_FILE); // Сообщает об ошибке записи.
+        fclose(input); // Закрывает уже открытый входной файл.
+        return; // Возвращается в меню.
+    } // Завершает проверку выходного файла.
 
-    char header[MAX_LINE_LEN];
-    snprintf(header, sizeof(header), "===== Доска объявлений, день %d =====\n", current_day);
-    fputs(header, stdout);
-    fputs(header, output);
+    char header[MAX_LINE_LEN]; // Выделяет место для заголовка отчёта.
+    snprintf(header, sizeof(header), "===== Доска объявлений, день %d =====\n", current_day); // Формирует заголовок с игровым днём.
+    fputs(header, stdout); // Показывает заголовок на экране.
+    fputs(header, output); // Записывает заголовок в файл.
 
-    char raw[MAX_LINE_LEN];
-    char line[MAX_LINE_LEN];
-    char customer[MAX_NAME_LEN];
-    char item[MAX_NAME_LEN];
-    int day, reward;
-    int active = 0;
-    while (fgets(raw, sizeof(raw), input) != NULL) {
-        // Пропускает некорректные строки, не используя неинициализированные поля.
-        if (sscanf(raw, " %d | %63[^|]| %63[^|]| %d", &day, customer, item, &reward) != 4) continue;
-        remove_newline(customer);
-        remove_newline(item);
-        if (day > current_day) continue;
+    char raw[MAX_LINE_LEN]; // Хранит исходную строку из файла заказов.
+    char line[MAX_LINE_LEN]; // Хранит подготовленную строку результата.
+    char customer[MAX_NAME_LEN]; // Хранит имя заказчика из строки заказа.
+    char item[MAX_NAME_LEN]; // Хранит название требуемого предмета.
+    int day; // Хранит день появления задания.
+    int reward; // Хранит награду за задание.
+    int active = 0; // Считает число доступных заданий.
+    while (fgets(raw, sizeof(raw), input) != NULL) { // Читает входной файл построчно.
+        if (sscanf(raw, " %d | %63[^|]| %63[^|]| %d", &day, customer, item, &reward) != 4) continue; // Пропускает строки с неверным форматом.
+        remove_newline(customer); // Удаляет пробелы в конце имени заказчика.
+        remove_newline(item); // Удаляет пробелы в конце названия предмета.
+        if (day > current_day) continue; // Пропускает заказы, которые ещё не появились.
 
-        bool ready = false;
-        for (int i = 0; i < INVENTORY_SIZE; i++) {
-            if (strcmp(item_names[inventory[i]], item) == 0) {
-                ready = true;
-                break;
-            }
-        }
-        active++;
-        snprintf(line, sizeof(line), "%d. Заказчик: %s | Нужно: %s | Награда: %d | %s\n",
-                 active, customer, item, reward, ready ? READY_STATUS : IN_PROGRESS_STATUS);
-        fputs(line, stdout);
-        fputs(line, output);
-    }
-    if (active == 0) {
-        fputs("Активных заданий нет\n", stdout);
-        fputs("Активных заданий нет\n", output);
-    }
-    fclose(input);
-    fclose(output);
-    printf("Результат записан в %s\n", OUTPUT_FILE);
-}
+        bool ready = false; // Считает предмет отсутствующим, пока не найдёт его в рюкзаке.
+        for (int slot = 0; slot < INVENTORY_SIZE; slot++) { // Проверяет каждый слот рюкзака.
+            int item_id = backpack->slots[slot]; // Получает ID предмета в слоте.
+            if (item_id >= 0 && item_id < MAX_ITEMS && strcmp(item_names[item_id], item) == 0) { // Сравнивает корректное название с требуемым.
+                ready = true; // Отмечает, что заказ можно сдать.
+                break; // Прекращает поиск после первого совпадения.
+            } // Завершает проверку текущего слота.
+        } // Завершает поиск предмета по рюкзаку.
+        active++; // Увеличивает номер активного заказа.
+        snprintf(line, sizeof(line), "%d. Заказчик: %s | Нужно: %s | Награда: %d | %s\n", active, customer, item, reward, ready ? READY_STATUS : IN_PROGRESS_STATUS); // Собирает строку заказа со статусом.
+        fputs(line, stdout); // Показывает заказ на экране.
+        fputs(line, output); // Записывает заказ в файл отчёта.
+    } // Завершает чтение всех заказов.
+    if (active == 0) { // Проверяет, встретились ли доступные задания.
+        fputs("Активных заданий нет\n", stdout); // Показывает сообщение на экране.
+        fputs("Активных заданий нет\n", output); // Записывает сообщение в отчёт.
+    } // Завершает обработку пустого списка.
+    fclose(input); // Закрывает файл заказов.
+    fclose(output); // Закрывает файл результата.
+    printf("Результат записан в %s\n", OUTPUT_FILE); // Сообщает путь к сохранённому отчёту.
+} // Завершает обработку доски объявлений.

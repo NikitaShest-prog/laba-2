@@ -3,6 +3,10 @@
 
 #include "utils.h"
 
+// Задаёт исходную грузоподъёмность рюкзака в условных единицах веса.
+#define START_BACKPACK_CAPACITY 20.0
+#define LIGHT_LOAD_PERCENT 50 // Порог состояния «налегке» в процентах от вместимости.
+
 // Описывает три возможных состояния загрузки рюкзака.
 typedef enum LoadState {                  // Объявляет перечисление для состояния веса.
     LOAD_LIGHT = 0,                        // Рюкзак загружен легко.
@@ -18,16 +22,23 @@ typedef struct Backpack {                  // Объявляет составн�
     LoadState load_state;                  // Текущее состояние веса из перечисления LoadState.
 } Backpack;                                // Позволяет писать Backpack вместо struct Backpack.
 
+// Инициализирует рюкзак начальными слотами и пересчитывает его вес.
+void backpack_init(Backpack *backpack, const int initial_slots[INVENTORY_SIZE]); // Настраивает новое состояние рюкзака.
+
+// Пересчитывает общий вес и состояние загрузки рюкзака.
+void backpack_recalculate(Backpack *backpack); // Обновляет производные данные после изменения слотов.
+
 // Операции со слотами рюкзака и отображение предметов.
-void show_inventory(const int inventory[], const char item_names[][MAX_NAME_LEN]);
-void menu_put_item(int inventory[]);
-void menu_remove_item(int inventory[]);
-void menu_find_neighbors(const int inventory[]);
-void menu_search_item(const int inventory[], const char item_names[][MAX_NAME_LEN]);
+void show_inventory(const Backpack *backpack, const char item_names[][MAX_NAME_LEN]); // Показывает слоты и сведения о весе.
+void menu_put_item(Backpack *backpack); // Запрашивает слот и ID предмета для размещения.
+void menu_remove_item(Backpack *backpack); // Удаляет предмет из выбранного слота.
+void menu_find_neighbors(const Backpack *backpack); // Ищет соседние слоты с предметами.
+void menu_search_item(const Backpack *backpack, const char item_names[][MAX_NAME_LEN]); // Ищет предмет по названию.
 
 // Запись состояния инвентаря в дневник и показ доски объявлений.
 void menu_write_diary(const char farmer_name[], int day, int hour,
-                      const int inventory[], const char item_names[][MAX_NAME_LEN]);
-void menu_bulletin_board(const int inventory[], const char item_names[][MAX_NAME_LEN], int current_day);
+                      // Продолжает объявление функции параметрами рюкзака и каталога предметов.
+                      const Backpack *backpack, const char item_names[][MAX_NAME_LEN]); // Записывает состояние рюкзака в дневник.
+void menu_bulletin_board(const Backpack *backpack, const char item_names[][MAX_NAME_LEN], int current_day); // Показывает заказы и статусы предметов.
 
 #endif
