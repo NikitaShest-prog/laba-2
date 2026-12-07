@@ -254,6 +254,28 @@ static TurnResult update_phase(Map *map, Player *player, Entity entities[], int 
         Entity *entity = &entities[target_entity]; // Получает изменяемый указатель на найденную сущность.
         if (entity->type == ENT_TREE || entity->type == ENT_ROCK) return mine_resource(map, player, entity, item_names, last_event, event_size, resources_gathered); // Начинает добычу дерева или камня вместо шага.
         if (entity->type == ENT_HEAL) return use_healing_entity(map, player, entity, last_event, event_size); // Заходит на целебную клетку и использует объект.
+        if (entity->type == ENT_CHEST) { // Открывает сундук или раскрывает спрятавшегося мимика.
+            if (random_between(1, PERCENT_SCALE) <= MIMIC_CHANCE) { // Проверяет, сработал ли шанс мимика.
+                entity_reveal_mimic(entity, map->floors_count); // Настраивает мимика по правилам генератора сущностей.
+                map->cells[entity->y][entity->x] = entity->symbol; // Обновляет символ клетки на карте.
+                snprintf(last_event, event_size, "Сундук оказался мимиком! Он раскрылся и напал."); // Записывает неожиданное событие.
+                printf("Сундук оказался мимиком! Теперь атакуйте его.\n"); // Предупреждает игрока о появлении врага.
+            } else { // Выдаёт клад, если сундук не оказался мимиком.
+                player->gold += CHEST_GOLD_REWARD; // Добавляет найденное золото.
+                player->hp += CHEST_HEAL_AMOUNT; // Восстанавливает здоровье после находки.
+                if (player->hp > player->max_hp) player->hp = player->max_hp; // Не превышает максимум здоровья.
+                if (backpack_add_item(&player->backpack, CHEST_RARE_ITEM_ID)) { // Кладёт редкий предмет в первый свободный слот.
+                    snprintf(last_event, event_size, "В сундуке клад: +%d золота, предмет «%s», здоровье восстановлено.", CHEST_GOLD_REWARD, item_names[CHEST_RARE_ITEM_ID]); // Записывает все части клада.
+                    printf("В сундуке клад: %d золота и предмет %s!\n", CHEST_GOLD_REWARD, item_names[CHEST_RARE_ITEM_ID]); // Показывает найденные золото и предмет.
+                } else { // Обрабатывает заполненный рюкзак.
+                    snprintf(last_event, event_size, "В сундуке +%d золота и лечение, но рюкзак полон.", CHEST_GOLD_REWARD); // Записывает содержимое клада без предмета.
+                    printf("В сундуке %d золота и лечение, но рюкзак полон: редкий предмет потерян.\n", CHEST_GOLD_REWARD); // Предупреждает о потерянном предмете.
+                } // Завершает обработку места в рюкзаке.
+                map->cells[entity->y][entity->x] = FLOOR_CELL; // Убирает открытый сундук с карты.
+                entity->is_alive = 0; // Помечает сундук открытым.
+            } // Завершает выбор между кладом и мимиком.
+            return TURN_ENTITY; // Завершает действие после открытия сундука.
+        } // Завершает взаимодействие с сундуком.
         if (entity->type == ENT_MONSTER || entity->type == ENT_MIMIC) { // Запускает обмен ударами с монстром или мимиком.
             if (player->stamina > ENTITY_ACTION_STAMINA_COST) player->stamina -= ENTITY_ACTION_STAMINA_COST; // Списывает выносливость за боевое действие.
             else player->stamina = 0; // Обнуляет выносливость, если на действие её не хватило.

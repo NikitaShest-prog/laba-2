@@ -96,6 +96,14 @@ static Entity entity_create(EntityType type, int x, int y, int floor_depth) { //
     return entity; // Возвращает заполненную сущность.
 } // Завершает создание одной сущности.
 
+// Превращает открываемый сундук в усиленного мимика.
+void entity_reveal_mimic(Entity *entity, int floor_depth) { // Меняет тип и характеристики существующей сущности.
+    if (entity == NULL) return; // Игнорирует пустой указатель.
+    int x = entity->x; // Сохраняет прежнюю координату X сундука.
+    int y = entity->y; // Сохраняет прежнюю координату Y сундука.
+    *entity = entity_create(ENT_MIMIC, x, y, floor_depth + 3); // Создаёт мимика так, будто он на три этажа глубже.
+} // Завершает превращение сундука в мимика.
+
 // Находит случайную свободную клетку внутри стен, не занятую стартовой точкой.
 static int entity_find_free_cell(char **cells, int width, int height, int player_x, int player_y, int *free_x, int *free_y) { // Заполняет координаты свободной клетки.
     int attempts = width * height; // Ограничивает число случайных попыток размером карты.

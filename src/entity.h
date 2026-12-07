@@ -6,6 +6,10 @@
 #define MONSTER_SPAWN_PERCENT 4 // Определяет долю клеток карты, отведённую под монстров.
 #define HEAL_ENTITIES_PER_FLOOR 1 // Задаёт число целебных объектов на этаже.
 #define CHESTS_PER_FLOOR 1 // Задаёт число сундуков варианта 9 на этаже.
+#define MIMIC_CHANCE 30 // Задаёт вероятность, что сундук окажется мимиком, в процентах.
+#define CHEST_GOLD_REWARD 50 // Задаёт количество золота в найденном сундуке.
+#define CHEST_RARE_ITEM_ID 8 // Задаёт ID редкого предмета из каталога предметов.
+#define CHEST_HEAL_AMOUNT 15 // Задаёт восстановление здоровья при нахождении клада.
 #define TREE_BASE_HP 10 // Задаёт исходную прочность дерева на первом этаже.
 #define ROCK_BASE_HP 15 // Задаёт исходную прочность камня на первом этаже.
 #define MONSTER_BASE_HP 20 // Задаёт исходное здоровье монстра на первом этаже.
@@ -47,6 +51,7 @@ typedef struct Entity { // Объявляет составной тип объе
 // Возвращает понятное название типа сущности для сообщений и отладки.
 const char *entity_type_name(EntityType type); // Объявляет функцию преобразования типа в текст.
 int entity_take_damage(Entity *entity, int damage); // Наносит объекту урон и возвращает оставшуюся прочность или здоровье.
+void entity_reveal_mimic(Entity *entity, int floor_depth); // Превращает сундук в мимика с характеристиками этажа +3.
 
 // Создаёт динамический массив объектов для сгенерированного этажа.
 Entity *entity_generate_for_floor(char **cells, int width, int height, int floor_depth, int player_x, int player_y, int *entity_count); // Преобразует T/R и размещает новые сущности.
