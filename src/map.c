@@ -4,6 +4,7 @@
 #include <stdbool.h> // Подключает логический тип и значения true/false.
 #include <stdio.h> // Подключает вывод карты и сообщений.
 #include <stdlib.h> // Подключает динамическую память и генератор случайных чисел.
+#include <string.h> // Подключает копирование текста последнего события.
 #include <time.h> // Подключает типы времени, используемые другими модулями игры.
 
 #include "backpack.h" // Подключает расчёт расхода выносливости с учётом перегруза.
@@ -170,17 +171,21 @@ static int entity_index_at(const Entity entities[], int entity_count, int x, int
 } // Завершает поиск сущности по координатам.
 
 // Обрабатывает удар по дереву или камню и выдаёт добычу при разрушении.
-static TurnResult mine_resource(Map *map, Player *player, Entity *entity, const char item_names[][MAX_NAME_LEN]) { // Выполняет одну попытку добычи ресурса.
+static TurnResult mine_resource(Map *map, Player *player, Entity *entity, const char item_names[][MAX_NAME_LEN], char last_event[], size_t event_size, int *resources_gathered) { // Выполняет одну попытку добычи ресурса.
     if (player->stamina > ENTITY_ACTION_STAMINA_COST) player->stamina -= ENTITY_ACTION_STAMINA_COST; // Списывает стоимость действия при наличии запаса.
     else player->stamina = 0; // Обнуляет запас, если выносливости не хватает на действие.
     int remaining_hp = entity_take_damage(entity, player->attack); // Наносит ресурсу урон, равный атаке игрока.
+    snprintf(last_event, event_size, "Удар по объекту: урон %d, осталось прочности %d.", player->attack, remaining_hp); // Запоминает результат удара для HUD.
     printf("Вы ударили %s: урон %d, прочность %d/%d.\n", entity_type_name(entity->type), player->attack, remaining_hp, entity->max_hp); // Показывает результат добывающего удара.
     if (!entity->is_alive) { // Проверяет, разрушен ли ресурс.
         map->cells[entity->y][entity->x] = FLOOR_CELL; // Превращает клетку уничтоженного ресурса в свободный пол.
         if (backpack_add_item(&player->backpack, entity->drop_item_id)) { // Кладёт добычу в первый свободный слот.
             printf("Вы добыли: %s!\n", item_names[entity->drop_item_id]); // Показывает название полученного предмета из каталога.
+            snprintf(last_event, event_size, "Ресурс добыт: в рюкзак добавлено «%s».", item_names[entity->drop_item_id]); // Записывает добычу в событие.
+            (*resources_gathered)++; // Учитывает добытый ресурс для отчёта похода.
         } else { // Обрабатывает полностью занятый рюкзак.
             printf("Рюкзак полон! Ресурс уничтожен, но предмет не помещён.\n"); // Сообщает, что предмет пропал из-за нехватки места.
+            snprintf(last_event, event_size, "Ресурс разрушен, но рюкзак полон."); // Отмечает потерянную добычу в HUD.
         } // Завершает выдачу добычи.
     } // Завершает обработку разрушенного ресурса.
     if (player->stamina == 0) { // Проверяет, не обессилел ли игрок после действия.
@@ -191,7 +196,7 @@ static TurnResult mine_resource(Map *map, Player *player, Entity *entity, const 
 } // Завершает добычу ресурса.
 
 // Использует одноразовый целебный объект и перемещает игрока на его клетку.
-static TurnResult use_healing_entity(Map *map, Player *player, Entity *entity) { // Возвращает результат взаимодействия с лечением.
+static TurnResult use_healing_entity(Map *map, Player *player, Entity *entity, char last_event[], size_t event_size) { // Возвращает результат взаимодействия с лечением.
     player->stamina -= ENTITY_ACTION_STAMINA_COST; // Списывает выносливость за взаимодействие с объектом.
     if (player->stamina < 0) player->stamina = 0; // Не позволяет выносливости стать отрицательной.
     int old_hp = player->hp; // Запоминает здоровье до восстановления.
@@ -205,6 +210,7 @@ static TurnResult use_healing_entity(Map *map, Player *player, Entity *entity) {
     map->cells[entity->y][entity->x] = FLOOR_CELL; // Убирает символ использованного объекта с карты.
     entity->is_alive = 0; // Помечает целебный объект использованным.
     printf("Целебный объект восстановил %d HP и %d выносливости.\n", player->hp - old_hp, player->stamina - old_stamina); // Показывает фактически восстановленные значения.
+    snprintf(last_event, event_size, "Лечение: +%d HP, +%d выносливости.", player->hp - old_hp, player->stamina - old_stamina); // Запоминает восстановленные значения для HUD.
     if (player->stamina == 0) { // Проверяет, осталось ли у игрока хоть немного сил.
         printf("Выносливость закончилась: спасатели эвакуируют фермера домой.\n"); // Сообщает об экстренной эвакуации.
         return TURN_EXHAUSTED; // Завершает поход при полном истощении после лечения.
@@ -218,17 +224,18 @@ static int input_phase(void) { // Отделяет чтение команды �
 } // Завершает фазу Input.
 
 // Выполняет фазу Render: выводит HUD, карту и число активных объектов.
-static void render_phase(const Map *map, const Player *player, const Entity entities[], int entity_count) { // Только отображает состояние этажа.
+static void render_phase(const Map *map, const Player *player, const Entity entities[], int entity_count, const char last_event[]) { // Только отображает состояние этажа.
     int active_entities = 0; // Начинает подсчёт объектов, которые ещё присутствуют на карте.
     for (int index = 0; index < entity_count; index++) { // Перебирает все элементы массива сущностей.
         if (entities[index].is_alive) active_entities++; // Считает только активные сущности.
     } // Завершает подсчёт объектов.
     printf("HP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | Объектов: %d\n", player->hp, player->max_hp, player->stamina, player->max_stamina, player->gold, map->floors_count, active_entities); // Рисует строку состояния.
+    printf("Последнее событие: %s\n", last_event); // Показывает результат последнего действия игрока.
     show_map(map, player->x, player->y); // Отрисовывает карту с игроком.
 } // Завершает фазу Render.
 
 // Выполняет фазу Update: проверяет команду и меняет состояние игрового мира.
-static TurnResult update_phase(Map *map, Player *player, Entity entities[], int entity_count, const char item_names[][MAX_NAME_LEN], int command, int *steps, int *layer, bool *emergency_exit) { // Обновляет этаж после ввода.
+static TurnResult update_phase(Map *map, Player *player, Entity entities[], int entity_count, const char item_names[][MAX_NAME_LEN], int command, int *steps, int *layer, bool *emergency_exit, char last_event[], size_t event_size, int *resources_gathered, int *monsters_defeated) { // Обновляет этаж после ввода.
     if (command == EOF) return TURN_END; // Завершает поход при завершении ввода.
     if (command == 'Q') { // Обрабатывает запрос вернуться домой.
         if (*emergency_exit || map->cells[player->y][player->x] == DOWN_STAIRS_CELL) return TURN_END; // Разрешает выход на лестнице D или после её обрушения.
@@ -245,8 +252,33 @@ static TurnResult update_phase(Map *map, Player *player, Entity entities[], int 
     int target_entity = entity_index_at(entities, entity_count, target_x, target_y); // Ищет сущность в целевой клетке.
     if (target_entity >= 0) { // Проверяет, занята ли клетка активным объектом.
         Entity *entity = &entities[target_entity]; // Получает изменяемый указатель на найденную сущность.
-        if (entity->type == ENT_TREE || entity->type == ENT_ROCK) return mine_resource(map, player, entity, item_names); // Начинает добычу дерева или камня вместо шага.
-        if (entity->type == ENT_HEAL) return use_healing_entity(map, player, entity); // Заходит на целебную клетку и использует объект.
+        if (entity->type == ENT_TREE || entity->type == ENT_ROCK) return mine_resource(map, player, entity, item_names, last_event, event_size, resources_gathered); // Начинает добычу дерева или камня вместо шага.
+        if (entity->type == ENT_HEAL) return use_healing_entity(map, player, entity, last_event, event_size); // Заходит на целебную клетку и использует объект.
+        if (entity->type == ENT_MONSTER || entity->type == ENT_MIMIC) { // Запускает обмен ударами с монстром или мимиком.
+            if (player->stamina > ENTITY_ACTION_STAMINA_COST) player->stamina -= ENTITY_ACTION_STAMINA_COST; // Списывает выносливость за боевое действие.
+            else player->stamina = 0; // Обнуляет выносливость, если на действие её не хватило.
+            int hero_damage = player->attack - entity->defense / 2; // Рассчитывает удар игрока с учётом половины защиты противника.
+            if (hero_damage < 1) hero_damage = 1; // Гарантирует минимум единицу урона игрока.
+            int monster_hp = entity_take_damage(entity, hero_damage); // Наносит противнику удар игрока.
+            if (entity->is_alive) { // Даёт противнику ответить, если он пережил удар.
+                int monster_damage = entity->attack - player->defense / 2; // Рассчитывает удар монстра с учётом половины защиты игрока.
+                if (monster_damage < 1) monster_damage = 1; // Гарантирует минимум единицу урона монстра.
+                player->hp -= monster_damage; // Списывает здоровье, полученное от монстра.
+                if (player->hp < 0) player->hp = 0; // Не допускает отрицательного здоровья игрока.
+                snprintf(last_event, event_size, "Бой: нанесли %d урона, получили %d; у монстра %d HP.", hero_damage, monster_damage, monster_hp); // Запоминает результаты обмена ударами.
+            } else { // Обрабатывает победу игрока.
+                player->gold += entity->gold_reward; // Выдаёт золото за победу.
+                (*monsters_defeated)++; // Учитывает побеждённого противника для отчёта.
+                map->cells[entity->y][entity->x] = FLOOR_CELL; // Убирает побеждённого противника с карты.
+                snprintf(last_event, event_size, "Победа: монстр побеждён, получено %d золота.", entity->gold_reward); // Запоминает награду за бой.
+            } // Завершает обработку результата удара игрока.
+            if (player->hp == 0 || player->stamina == 0) { // Проверяет обморок или полное истощение игрока.
+                player->stamina = 0; // Использует существующий механизм эвакуации по истощению.
+                snprintf(last_event, event_size, "Обморок или истощение: вызвана экстренная эвакуация."); // Запоминает причину завершения похода.
+                return TURN_EXHAUSTED; // Немедленно завершает поход.
+            } // Завершает проверку здоровья игрока.
+            return TURN_ENTITY; // Завершает текущий такт боя.
+        } // Завершает обработку боя.
         printf("На клетке находится %s; пройти нельзя.\n", entity_type_name(entities[target_entity].type)); // Сообщает тип объекта и оставляет игрока на месте.
         return TURN_ENTITY; // Передаёт управление циклу без перемещения и расхода выносливости.
     } // Завершает проверку сущности на целевой клетке.
@@ -282,22 +314,23 @@ static TurnResult update_phase(Map *map, Player *player, Entity entities[], int 
 } // Завершает фазу Update.
 
 // Выполняет игровой цикл этажа в порядке Input, Update, Render.
-static TurnResult play_floor(Map *map, Player *player, Entity entities[], int entity_count, const char item_names[][MAX_NAME_LEN]) { // Возвращает итоговый результат этажа.
+static TurnResult play_floor(Map *map, Player *player, Entity entities[], int entity_count, const char item_names[][MAX_NAME_LEN], char last_event[], size_t event_size, int *resources_gathered, int *monsters_defeated) { // Возвращает итоговый результат этажа.
     int steps = 0; // Считает успешные шаги для обрушения слоёв.
     int layer = BORDER_SIZE; // Выбирает первый слой, который начнёт обрушаться.
     bool emergency_exit = false; // Отмечает, что лестница вверх уже исчезла.
-    render_phase(map, player, entities, entity_count); // Показывает начальное состояние до первого ввода.
+    snprintf(last_event, event_size, "Поход начался."); // Устанавливает начальное событие для HUD.
+    render_phase(map, player, entities, entity_count, last_event); // Показывает начальное состояние до первого ввода.
     while (true) { // Повторяет полный игровой такт.
         int command = input_phase(); // Сначала считывает команду игрока.
-        TurnResult result = update_phase(map, player, entities, entity_count, item_names, command, &steps, &layer, &emergency_exit); // Затем обновляет состояние игры.
+        TurnResult result = update_phase(map, player, entities, entity_count, item_names, command, &steps, &layer, &emergency_exit, last_event, event_size, resources_gathered, monsters_defeated); // Затем обновляет состояние игры.
         if (result == TURN_END || result == TURN_EXHAUSTED) return result; // Завершает цикл при выходе или обмороке.
-        render_phase(map, player, entities, entity_count); // После обновления показывает новое состояние мира.
+        render_phase(map, player, entities, entity_count, last_event); // После обновления показывает новое состояние мира.
         if (result != TURN_CONTINUE && result != TURN_ENTITY) return result; // Завершает этаж после успешного подъёма.
     } // Завершает цикл игровых тактов.
 } // Завершает игровой цикл этажа.
 
 // Создаёт динамические структуры этажей и освобождает их после каждого перехода.
-void menu_adventure(Player *player, const char item_names[][MAX_NAME_LEN]) { // Запускает приключение для существующего персонажа.
+void menu_adventure(Player *player, const char item_names[][MAX_NAME_LEN], int day) { // Запускает приключение для существующего персонажа.
     if (player == NULL) { // Защищает функцию от отсутствующего персонажа.
         printf("Сначала создайте персонажа.\n"); // Подсказывает нужный пункт меню.
         return; // Не создаёт карту без игрока.
@@ -307,6 +340,10 @@ void menu_adventure(Player *player, const char item_names[][MAX_NAME_LEN]) { // 
         return; // Завершает функцию до создания карты.
     } // Завершает проверку выносливости.
     int floor_number = START_FLOOR; // Начинает поход с первого этажа.
+    int deepest_floor = floor_number; // Запоминает самый глубокий достигнутый этаж этого похода.
+    int resources_gathered = 0; // Считает добытые ресурсы для отчёта.
+    int monsters_defeated = 0; // Считает побеждённых монстров для отчёта.
+    char last_event[256]; // Хранит короткое последнее событие для HUD и журнала.
     while (true) { // Повторяет создание карты после подъёма на лестнице.
         int width = random_between(MIN_MAP_SIZE, MAX_MAP_SIZE); // Случайно выбирает ширину карты.
         int height = random_between(MIN_MAP_SIZE, MAX_MAP_SIZE); // Случайно выбирает высоту карты.
@@ -327,7 +364,7 @@ void menu_adventure(Player *player, const char item_names[][MAX_NAME_LEN]) { // 
             return; // Возвращается в главное меню без утечки карты.
         } // Завершает обработку ошибки выделения памяти.
         printf("Создан этаж %d, размер карты %dx%d.\n", map->floors_count, map->width, map->height); // Показывает номер и размер новой карты.
-        TurnResult result = play_floor(map, player, entities, entity_count, item_names); // Запускает игровой цикл с разделёнными фазами и каталогом предметов.
+        TurnResult result = play_floor(map, player, entities, entity_count, item_names, last_event, sizeof(last_event), &resources_gathered, &monsters_defeated); // Запускает игровой цикл с HUD и подсчётом событий.
         entity_array_free(&entities); // Освобождает массив сущностей перед переходом или выходом.
         int allocated_rows = map->height; // Сохраняет число строк перед освобождением структуры.
         free_map(map, allocated_rows); // Освобождает все строки и саму структуру карты.
@@ -335,9 +372,18 @@ void menu_adventure(Player *player, const char item_names[][MAX_NAME_LEN]) { // 
             int rescue_fee = player->gold / 2; // Рассчитывает плату спасателям как половину золота.
             player->gold -= rescue_fee; // Списывает плату со счёта игрока.
             printf("Спасатели забрали %d золота. Осталось: %d.\n", rescue_fee, player->gold); // Показывает списанную сумму и остаток.
-            return; // Завершает приключение после эвакуации.
+            break; // Завершает цикл похода после эвакуации.
         } // Завершает обработку истощения.
-        if (result != TURN_NEXT_FLOOR) return; // Завершает поход при выходе, обрушении или истощении.
+        if (result != TURN_NEXT_FLOOR) break; // Завершает поход при штатном выходе или обрушении.
         floor_number++; // Увеличивает номер этажа перед переходом дальше.
+        deepest_floor = floor_number; // Запоминает новый достигнутый этаж.
     } // Завершает цикл этажей.
+    FILE *diary = fopen(DIARY_FILE, "a"); // Открывает файл дневника в режиме дозаписи.
+    if (diary != NULL) { // Проверяет, удалось ли открыть файл для отчёта.
+        fprintf(diary, "День %d, этаж %d: добыто ресурсов %d, побеждено монстров %d. Итог: %s\n", day, deepest_floor, resources_gathered, monsters_defeated, player->stamina == 0 ? "эвакуация" : "поход завершён"); // Добавляет сводку завершённого похода.
+        fclose(diary); // Закрывает дневник после записи.
+        printf("Отчёт о походе добавлен в %s.\n", DIARY_FILE); // Подтверждает создание записи.
+    } else { // Обрабатывает невозможность записать отчёт.
+        printf("Не удалось открыть %s для записи отчёта.\n", DIARY_FILE); // Сообщает о проблеме с дневником.
+    } // Завершает запись автоматического отчёта.
 } // Завершает приключение и возвращается в главное меню.

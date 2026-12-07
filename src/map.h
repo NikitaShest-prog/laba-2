@@ -31,6 +31,6 @@ typedef struct Map {                       // Объявляет структу�
 } Map;                                      // Позволяет писать Map вместо struct Map.
 
 // Запускает приключение с генерацией и освобождением этажей карты.
-void menu_adventure(Player *player, const char item_names[][MAX_NAME_LEN]); // Запускает приключение и передаёт каталог предметов.
+void menu_adventure(Player *player, const char item_names[][MAX_NAME_LEN], int day); // Запускает приключение, передаёт каталог предметов и день.
 
 #endif

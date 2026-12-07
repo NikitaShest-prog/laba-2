@@ -100,7 +100,7 @@ int main(void) { // Объявляет точку входа в программ
                 if (require_player(farmer)) menu_search_item(&farmer->backpack, item_names); // Ищет предмет среди слотов игрока.
                 break; // Возвращается к главному меню.
             case 10: // Обрабатывает запуск приключения.
-                if (require_player(farmer)) menu_adventure(farmer, item_names); // Запускает поход и передаёт каталог добываемых предметов.
+                if (require_player(farmer)) menu_adventure(farmer, item_names, current_day); // Запускает поход и передаёт каталог предметов и игровой день.
                 break; // Возвращается к главному меню.
             case 11: // Обрабатывает запись состояния в дневник.
                 if (require_player(farmer)) menu_write_diary(farmer->name, current_day, current_hour, &farmer->backpack, item_names); // Записывает данные созданного персонажа.
