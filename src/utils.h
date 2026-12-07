@@ -10,7 +10,7 @@
 #define INVENTORY_SIZE 10
 #define MAX_ITEMS 10
 #define EMPTY_ITEM_ID 0
-#define MENU_ITEMS_COUNT 11
+#define MENU_ITEMS_COUNT 14 // В меню четырнадцать пунктов с номерами от 0 до 13.
 #define MAX_WORK_HOURS 1000
 #define NO_SLOT -1
 #define MAX_FARMER_NAME_LEN 32

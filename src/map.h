@@ -2,6 +2,7 @@
 #define MAP_H
 
 #include <stdbool.h>                       // Подключает тип bool для будущих операций с картой.
+#include "player.h"                        // Подключает характеристики игрока для приключения.
 
 // Константы генерации и отображения карты приключения.
 #define MIN_MAP_SIZE 5
@@ -30,6 +31,6 @@ typedef struct Map {                       // Объявляет структу�
 } Map;                                      // Позволяет писать Map вместо struct Map.
 
 // Запускает приключение с генерацией и освобождением этажей карты.
-void menu_adventure(void);
+void menu_adventure(Player *player, const char item_names[][MAX_NAME_LEN]); // Запускает приключение и передаёт каталог предметов.
 
 #endif
