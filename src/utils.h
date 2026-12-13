@@ -21,6 +21,7 @@
 #define FILE_NOT_FOUND -1
 #define ITEM_NOT_FOUND -1
 #define DIARY_FILE "diary.txt"
+#define SAVE_FILE "save.txt" // Задаёт имя основного файла сохранения персонажа.
 #define INPUT_FILE "input.txt"
 #define OUTPUT_FILE "output.txt"
 #define READY_STATUS "[ГОТОВО К СДАЧЕ]"

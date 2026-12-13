@@ -26,6 +26,7 @@ Player *player_create(void) { // Создаёт динамическую стр�
         return NULL; // Возвращает пустой указатель вызывающему коду.
     } // Завершает проверку памяти.
     *player = (Player){0}; // Обнуляет все поля перед заполнением.
+    player->stats = (Stats){0}; // Обнуляет статистику нового персонажа.
     read_line("Как зовут вашего фермера? ", player->name, sizeof(player->name), MAX_FARMER_NAME_LEN); // Запрашивает и сохраняет имя.
     player->hp = STARTING_HP; // Задаёт текущее здоровье.
     player->max_hp = STARTING_HP; // Задаёт максимальное здоровье.
@@ -71,6 +72,26 @@ void player_show_card(const Player *player, int day, int hour, const char item_n
     current_time(day, hour); // Показывает игровые день и час.
     show_inventory(&player->backpack, item_names); // Показывает слоты и состояние рюкзака.
 } // Завершает показ карточки персонажа.
+
+// Показывает все накопленные рекорды и счётчики выбранного фермера.
+void player_show_stats(const Player *player) { // Выводит статистику, не изменяя структуру персонажа.
+    if (player == NULL) { // Проверяет, создан ли фермер.
+        printf("Сначала создайте или загрузите персонажа.\n"); // Объясняет, почему статистику показать нельзя.
+        return; // Завершает функцию без обращения к пустому указателю.
+    } // Завершает проверку указателя.
+    printf("\n=== Статистика фермера %s ===\n", player->name); // Показывает заголовок и имя персонажа.
+    printf("Шагов в походах: %llu\n", player->stats.total_steps); // Показывает число успешных шагов.
+    printf("Добыто деревьев: %llu\n", player->stats.trees_gathered); // Показывает число добытых деревьев.
+    printf("Добыто камней: %llu\n", player->stats.rocks_gathered); // Показывает число добытых камней.
+    printf("Использовано целебных объектов: %llu\n", player->stats.healing_items_used); // Показывает число собранных целебных объектов.
+    printf("Побеждено противников: %llu\n", player->stats.monsters_defeated); // Показывает число побеждённых противников.
+    printf("Рекорд глубины: этаж %d\n", player->stats.max_floor_reached); // Показывает самый глубокий достигнутый этаж.
+    printf("Максимальный нанесённый урон: %d\n", player->stats.max_damage_dealt); // Показывает максимальный урон игрока за один удар.
+    printf("Максимальный полученный урон: %d\n", player->stats.max_damage_received); // Показывает максимальный урон по игроку за один удар.
+    if (player->stats.fastest_floor_seconds == 0) printf("Рекорд скорости этажа: пока нет\n"); // Сообщает, что завершённых переходов пока нет.
+    else printf("Рекорд скорости этажа: %llu секунд\n", player->stats.fastest_floor_seconds); // Показывает лучшее время прохождения этажа.
+    printf("Всего времени в походах: %llu секунд\n", player->stats.total_play_seconds); // Показывает накопленное реальное время походов.
+} // Завершает показ статистики персонажа.
 
 // Переводит фермера на утро следующего дня и полностью восстанавливает его.
 void menu_sleep(Player *player, int *current_day, int *current_hour) { // Обрабатывает отдых персонажа.
