@@ -47,6 +47,22 @@ int save_profile(const char *filename, const Player *player, int current_day, in
     return write_ok; // Возвращает результат записи вызывающему коду.
 } // Завершает сохранение профиля.
 
+// Сохраняет Player прямой бинарной записью структуры и игрового времени.
+int save_profile_binary(const char *filename, const Player *player, int current_day, int current_hour) { // Возвращает 1 при успешной записи и 0 при ошибке.
+    if (filename == NULL || !save_data_is_valid(player, current_day, current_hour)) return 0; // Проверяет путь и профиль перед записью.
+    FILE *file = fopen(filename, "wb"); // Открывает бинарный файл для создания или перезаписи.
+    if (file == NULL) return 0; // Сообщает, что бинарный файл открыть не удалось.
+    const char signature[16] = "FARMER_BIN_V1"; // Задаёт сигнатуру бинарного формата с завершающими нулями.
+    int version = SAVE_FORMAT_VERSION; // Сохраняет версию структуры в файле.
+    int write_ok = fwrite(signature, sizeof(signature), 1, file) == 1; // Записывает сигнатуру бинарного сохранения.
+    write_ok = write_ok && fwrite(&version, sizeof(version), 1, file) == 1; // Записывает версию формата.
+    write_ok = write_ok && fwrite(player, sizeof(*player), 1, file) == 1; // Записывает все поля Player одним бинарным блоком.
+    write_ok = write_ok && fwrite(&current_day, sizeof(current_day), 1, file) == 1; // Записывает игровой день.
+    write_ok = write_ok && fwrite(&current_hour, sizeof(current_hour), 1, file) == 1; // Записывает игровой час.
+    if (fclose(file) != 0) write_ok = 0; // Учитывает ошибку записи при закрытии бинарного файла.
+    return write_ok; // Возвращает результат бинарной записи.
+} // Завершает бинарное сохранение профиля.
+
 // Загружает профиль во временную структуру и принимает его только после полной проверки.
 Player *load_profile(const char *filename, int *current_day, int *current_hour) { // Возвращает новую структуру игрока или NULL при ошибке.
     if (filename == NULL || current_day == NULL || current_hour == NULL) return NULL; // Проверяет путь и адреса выходных значений.
@@ -93,3 +109,45 @@ Player *load_profile(const char *filename, int *current_day, int *current_hour) 
     *current_hour = loaded_hour; // Передаёт вызывающему коду сохранённый игровой час.
     return player; // Передаёт вызывающему коду полностью загруженного фермера.
 } // Завершает загрузку профиля.
+
+// Загружает прямой бинарный дамп Player и проверяет его данные.
+Player *load_profile_binary(const char *filename, int *current_day, int *current_hour) { // Возвращает загруженного фермера или NULL при ошибке.
+    if (filename == NULL || current_day == NULL || current_hour == NULL) return NULL; // Проверяет путь и выходные адреса.
+    FILE *file = fopen(filename, "rb"); // Открывает бинарный файл для чтения.
+    if (file == NULL) return NULL; // Возвращает ошибку, если файл недоступен.
+    Player *player = calloc(1, sizeof(*player)); // Выделяет временную структуру для загруженного фермера.
+    if (player == NULL) { // Проверяет выделение памяти.
+        fclose(file); // Закрывает файл при нехватке памяти.
+        return NULL; // Сообщает о неудачной загрузке.
+    } // Завершает обработку ошибки выделения.
+    char signature[16] = {0}; // Подготавливает буфер сигнатуры бинарного формата.
+    int version = 0; // Подготавливает переменную версии формата.
+    int loaded_day = 0; // Подготавливает временную переменную игрового дня.
+    int loaded_hour = 0; // Подготавливает временную переменную игрового часа.
+    int read_ok = fread(signature, sizeof(signature), 1, file) == 1; // Считывает сигнатуру файла.
+    read_ok = read_ok && fread(&version, sizeof(version), 1, file) == 1; // Считывает версию бинарного формата.
+    read_ok = read_ok && fread(player, sizeof(*player), 1, file) == 1; // Загружает бинарный блок структуры Player.
+    read_ok = read_ok && fread(&loaded_day, sizeof(loaded_day), 1, file) == 1; // Считывает игровой день.
+    read_ok = read_ok && fread(&loaded_hour, sizeof(loaded_hour), 1, file) == 1; // Считывает игровой час.
+    int trailing_byte = fgetc(file); // Проверяет, остались ли посторонние байты после ожидаемых данных.
+    fclose(file); // Закрывает бинарный файл после чтения.
+    backpack_recalculate(&player->backpack); // Пересчитывает производные вес и статус рюкзака.
+    if (!read_ok || trailing_byte != EOF || strcmp(signature, "FARMER_BIN_V1") != 0 || version != SAVE_FORMAT_VERSION || !save_data_is_valid(player, loaded_day, loaded_hour)) { // Проверяет сигнатуру, версию, длину и допустимость данных.
+        player_free(&player); // Освобождает временную структуру некорректного сохранения.
+        return NULL; // Не передаёт вызывающему коду повреждённый профиль.
+    } // Завершает проверку бинарного сохранения.
+    *current_day = loaded_day; // Передаёт вызывающему коду сохранённый игровой день.
+    *current_hour = loaded_hour; // Передаёт вызывающему коду сохранённый игровой час.
+    return player; // Возвращает полностью загруженного фермера.
+} // Завершает бинарную загрузку профиля.
+
+// Определяет размер сохранения для сравнительной сводки.
+long save_file_size(const char *filename) { // Возвращает размер файла в байтах либо -1 при ошибке.
+    if (filename == NULL) return -1; // Отклоняет отсутствующее имя файла.
+    FILE *file = fopen(filename, "rb"); // Открывает существующий файл в бинарном режиме для измерения.
+    if (file == NULL) return -1; // Возвращает ошибку, если файл не существует или недоступен.
+    long size = -1; // Устанавливает значение ошибки до успешного измерения.
+    if (fseek(file, 0, SEEK_END) == 0) size = ftell(file); // Переходит в конец и получает размер в байтах.
+    fclose(file); // Закрывает файл после определения размера.
+    return size; // Возвращает размер файла или код ошибки.
+} // Завершает измерение размера сохранения.
